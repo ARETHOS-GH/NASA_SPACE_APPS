@@ -58,7 +58,7 @@
     status.textContent = 'Tropos is thinking…';
 
     try {
-      // Connects directly to server.js endpoint which calls the live Groq API
+      // Connects directly to server.js endpoint, which calls the live OpenRouter API
       const json = await T.request(T.CONFIG.endpoints.chat, {
         method: 'POST',
         timeoutMs: 30000,

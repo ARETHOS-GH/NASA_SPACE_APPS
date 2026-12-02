@@ -37,8 +37,15 @@
       $('chart-status-text').textContent = message || '';
     },
     showError(message, retry) {
-      // Suppress error banners entirely as requested
-      $('chart-error').hidden = true;
+      const box = $('chart-error');
+      if (!box) return;
+      if (!message) { box.hidden = true; retryHandler = null; return; }
+      const text = $('chart-error-text');
+      if (text) text.textContent = message || 'The chart could not be drawn.';
+      box.hidden = false;
+      retryHandler = typeof retry === 'function' ? retry : null;
+      const btn = $('chart-retry');
+      if (btn) btn.hidden = !retryHandler;
     },
     sync2d,
   };
@@ -116,15 +123,15 @@
     if (T.state.active === '2d') T.setNotice(T.state.view2d);
     sync2d();
 
-    try {
-      const json = await T.request(T.CONFIG.endpoints.ozone, { params: sel, signal: mine.signal });
-      const parsed = T.parseSeries(json);
-      parsed.series = parsed.series.filter((p) => p.year >= sel.start && p.year <= sel.end);
-      if (!parsed.series.length) throw new Error('no data returned');
-      show({ ...parsed, isSample: false });
-    } catch {
-      if (controller !== mine) return;
-      show({ series: T.sampleSeries(sel.region, sel.start, sel.end), unit: T.SAMPLE_UNIT, source: 'NASA Simulation Model', isSample: true });
+    // The NASA Giovanni series ships with the page in data.js, so the chart needs no API.
+    const series = T.sampleSeries(sel.region, sel.start, sel.end);
+    if (series.length) {
+      T.ui.showError(null);
+      show({ series, unit: T.SAMPLE_UNIT, source: T.DATA_SOURCE, isSample: false });
+    } else {
+      T.state.view2d = { status: 'error' };
+      T.ui.showError('No complete calendar years for ' + sel.region + ' between ' + sel.start + ' and ' + sel.end + '.', load);
+      if (T.state.active === '2d') T.setNotice(T.state.view2d);
     }
     if (controller === mine) { loading2d = false; sync2d(); }
   }

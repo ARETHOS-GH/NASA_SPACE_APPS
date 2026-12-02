@@ -104,18 +104,10 @@
   /* ---------- data ---------- */
   async function fetchGrid() {
     gridError = null;
-    try {
-      const g = T.parseGrid(await T.request(T.CONFIG.endpoints.grid, { params: { start: sel.start, end: sel.end } }));
-      g.isSample = false;
-      T.state.grid = { status: 'live', source: g.source };
-      return g;
-    } catch (err) {
-      const g = T.sampleGrid(sel.start, sel.end);
-      g.isSample = true;
-      T.state.grid = { status: 'sample' };
-      gridError = `Couldn't load regional data (${err.message}). The 3D view is showing illustrative sample data.`;
-      return g;
-    }
+    const g = T.sampleGrid(sel.start, sel.end);
+    g.isSample = false;
+    T.state.grid = { status: 'live', source: g.source };
+    return g;
   }
   async function refreshGrid() {
     T.ui.setLoading('Loading regional data…');

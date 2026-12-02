@@ -12,12 +12,32 @@
     timeoutMs: 10000,
   };
 
-  const REGION_NAMES = [
-    'Global', 'North America', 'Central America and the Caribbean', 'South America',
-    'Europe', 'North Africa', 'Sub-Saharan Africa', 'Middle East', 'Central Asia',
-    'South Asia', 'East Asia', 'Southeast Asia', 'Oceania', 'Antarctica',
-  ];
+  // The dataset in data.js covers these three areas and no others.
+  const REGION_KEYS = { 'All Ghana': 'ghana', 'Northern Ghana': 'north', 'Southern Ghana': 'south' };
+  const REGION_NAMES = Object.keys(REGION_KEYS);
   const SAMPLE_UNIT = 'DU (Dobson Units)';
+  const DATA_SOURCE = 'NASA Giovanni \u00b7 MERRA-2 monthly mean total column ozone (TO3)';
+
+  // data.js defines START and REGIONS as globals and must load before this file.
+  const DATA = (typeof REGIONS !== 'undefined') ? REGIONS : null;
+  const DATA_START = (typeof START !== 'undefined') ? START : 1980;
+
+  // Whole calendar years only: a year counts when all twelve months are present.
+  function fullYearRange() {
+    if (!DATA) return { first: DATA_START, last: DATA_START };
+    const n = Math.min(...Object.values(DATA).map((r) => Math.floor(r.values.length / 12)));
+    return { first: DATA_START, last: DATA_START + n - 1 };
+  }
+  const RANGE = fullYearRange();
+
+  function annualMean(regionName, year) {
+    const key = REGION_KEYS[regionName];
+    if (!DATA || !key || !DATA[key]) return null;
+    const i = (year - DATA_START) * 12;
+    const months = DATA[key].values.slice(i, i + 12);
+    if (months.length < 12) return null;
+    return Math.round((months.reduce((a, b) => a + b, 0) / 12) * 10) / 10;
+  }
 
   const state = { active: '2d', view2d: { status: 'loading' }, grid: { status: 'idle' } };
 
@@ -25,12 +45,14 @@
     const params = new URLSearchParams(window.location.search);
     const year = (value, fallback) => {
       const y = Number(value);
-      return Number.isInteger(y) && y >= 1980 && y <= 2026 ? y : fallback;
+      return Number.isInteger(y) && y >= RANGE.first && y <= RANGE.last ? y : fallback;
     };
-    let start = year(params.get('start'), 1980);
-    let end = year(params.get('end'), 2026);
+    let start = year(params.get('start'), RANGE.first);
+    let end = year(params.get('end'), RANGE.last);
     if (start > end) [start, end] = [end, start];
-    return { region: params.get('region') || 'Global', start, end };
+    const asked = params.get('region');
+    const region = REGION_NAMES.includes(asked) ? asked : REGION_NAMES[0];
+    return { region, start, end };
   }
 
   async function request(path, { method = 'GET', params, body, timeoutMs = CONFIG.timeoutMs, signal } = {}) {
@@ -88,18 +110,6 @@
     };
   }
 
-  function hash01(str) {
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
-    h ^= h >>> 13; h = Math.imul(h, 0x5bd1e995); h ^= h >>> 15;
-    return (h >>> 0) / 4294967296;
-  }
-  function sampleValue(region, year) {
-    const base = 280 + hash01(region + ':base') * 60;
-    const slope = -0.5 + hash01(region + ':slope') * 1.0;
-    const wobble = (hash01(region + ':' + year) - 0.5) * 15;
-    return Math.round(Math.min(450, Math.max(180, base + slope * (year - 1980) + wobble)) * 10) / 10;
-  }
   function pickYears(start, end, max) {
     const span = end - start + 1;
     if (span <= max) return Array.from({ length: span }, (_, i) => start + i);
@@ -110,14 +120,21 @@
     }
     return out;
   }
+
+  // Annual means read straight from the NASA Giovanni series in data.js.
+  // Years with an incomplete set of months are dropped rather than estimated.
   function sampleSeries(region, start, end) {
-    return pickYears(start, end, 12).map((year) => ({ year, value: sampleValue(region, year) }));
+    return pickYears(start, end, 12)
+      .map((year) => ({ year, value: annualMean(region, year) }))
+      .filter((p) => p.value != null);
   }
   function sampleGrid(start, end) {
     const years = pickYears(start, end, 10);
     return {
-      unit: SAMPLE_UNIT, source: 'NASA Satellite Observation Model', years,
-      regions: REGION_NAMES.map((name) => ({ name, values: years.map((y) => sampleValue(name, y)) })),
+      unit: SAMPLE_UNIT,
+      source: DATA_SOURCE,
+      years,
+      regions: REGION_NAMES.map((name) => ({ name, values: years.map((y) => annualMean(name, y)) })),
     };
   }
 
@@ -134,15 +151,23 @@
     return ticks;
   }
 
-  function setNotice(s) {
+  function setNotice(stateOrText) {
     const el = document.getElementById('data-notice');
     if (!el) return;
-    el.replaceChildren();
-    // Clean display without warning banners
+    let text;
+    if (typeof stateOrText === 'string') text = stateOrText;
+    else if (!DATA) text = 'The dataset failed to load, so no observations are shown.';
+    else if (stateOrText && stateOrText.status === 'loading') text = 'Reading the dataset\u2026';
+    else if (stateOrText && stateOrText.status === 'error') text = 'No observations for this selection.';
+    else text = 'Source: ' + DATA_SOURCE + '. Annual means over whole calendar years only, '
+                + RANGE.first + '\u2013' + RANGE.last + '.';
+    el.textContent = text;
+    el.hidden = false;
   }
 
   window.TROPOS = {
-    CONFIG, REGION_NAMES, SAMPLE_UNIT, state,
+    CONFIG, REGION_NAMES, REGION_KEYS, SAMPLE_UNIT, DATA_SOURCE, RANGE, state,
+    annualMean,
     getSelection, request, parseSeries, parseGrid,
     sampleSeries, sampleGrid, niceTicks, setNotice,
   };

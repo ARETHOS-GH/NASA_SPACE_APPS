@@ -10,8 +10,8 @@ function updateYears() {
   endYear.min = startYear.value;
   startOutput.textContent = startYear.value;
   endOutput.textContent = endYear.value;
-  const startPercent = ((Number(startYear.value) - 1980) / (2026 - 1980)) * 100;
-  const endPercent = ((Number(endYear.value) - 1980) / (2026 - 1980)) * 100;
+  const startPercent = ((Number(startYear.value) - 1980) / (2025 - 1980)) * 100;
+  const endPercent = ((Number(endYear.value) - 1980) / (2025 - 1980)) * 100;
   rangeSelection.style.left = `${startPercent}%`;
   rangeSelection.style.width = `${endPercent - startPercent}%`;
 }
